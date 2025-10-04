@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Complete Profile</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;}
+body{
+  font-family:'Poppins',sans-serif;
+  background:linear-gradient(135deg,#e0dacbff,#c5abb6ff);
+  min-height:100vh;
+  display:flex; justify-content:center; align-items:center;
+}
+.container{width:90%; max-width:900px; margin-top:50px;}
+.glass{
+  background:rgba(255,255,255,0.5);
+  backdrop-filter:blur(12px);
+  border-radius:20px;
+  padding:30px;
+  display:flex;
+  flex-wrap:wrap;
+  gap:40px;
+  justify-content:center;
+}
+
+/* Form */
+.form-group{margin-bottom:15px;}
+.form-group label{display:block;font-weight:600;margin-bottom:5px;}
+.form-group input{width:100%;padding:10px;border-radius:10px;border:none;outline:none;background:rgba(255,255,255,0.8);}
+
+.stat-card{flex:1 1 30%;background:rgba(255,255,255,0.6);backdrop-filter:blur(8px);padding:20px;border-radius:16px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,0.3);}
+.stat-card:hover{transform:scale(1.05);}
+.stat-icon{font-size:28px;margin-bottom:10px;}
+
+.save-btn{margin-top:20px;padding:14px;border:none;border-radius:25px;font-size:16px;font-weight:600;background:#31725dff;color:#fff;cursor:pointer;transition:0.3s;}
+.save-btn:hover{background:#00cc7d;}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1 style="text-align:center; margin-bottom:30px;">📝 Complete Your Profile</h1>
+  <div class="glass">
+    <!-- Profile Image -->
+    <div style="flex:1; min-width:220px; text-align:center;">
+      <img id="profilePhoto" src="https://via.placeholder.com/120" alt="User" style="width:150px;height:150px;border-radius:50%;border:3px solid #7d5a50;object-fit:cover;margin-bottom:15px;">
+      <input type="file" id="profileImage" style="display:none;">
+      <label for="profileImage" style="cursor:pointer;padding:10px 15px;background:#994363;color:#fff;border-radius:8px;display:inline-block;">Upload Photo</label>
+    </div>
+    
+    <!-- Profile Info -->
+    <div style="flex:2; min-width:300px;">
+      <div class="form-group">
+        <label>Name</label>
+        <input type="text" id="fullName" placeholder="Enter Name">
+      </div>
+      <div class="form-group">
+        <label>Age</label>
+        <input type="number" id="age" placeholder="Enter Age">
+      </div>
+      <div class="form-group">
+        <label>Phone</label>
+        <input type="text" id="phone" placeholder="Enter Phone">
+      </div>
+
+      <div class="stats" style="margin-top:20px; gap:15px; display:flex; flex-wrap:wrap;">
+        <div class="stat-card">
+          <div class="stat-icon">🏦</div>
+          <h3>Bank</h3>
+          <input type="number" id="bank" placeholder="Bank Amount">
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">💵</div>
+          <h3>Cash</h3>
+          <input type="number" id="cash" placeholder="Cash Amount">
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">💰</div>
+          <h3>Savings</h3>
+          <input type="number" id="savings" placeholder="Savings Amount">
+        </div>
+      </div>
+
+      <button type="button" class="save-btn" onclick="saveProfile()">💾 Save Profile</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== User Setup =====
+let users = JSON.parse(localStorage.getItem('users')||'{}');
+let currentUser = localStorage.getItem('currentUser');
+if(!currentUser){ alert("No user logged in!"); window.location.href="login.html"; }
+if(!users[currentUser]) users[currentUser]={ profileBuilt:false, profile:{} };
+
+let userData = users[currentUser].profile;
+
+// ===== Profile Image Upload =====
+document.getElementById('profileImage').addEventListener('change', function(e){
+  const reader = new FileReader();
+  reader.onload=function(){
+    document.getElementById('profilePhoto').src=reader.result;
+    userData.photo=reader.result;
+  };
+  reader.readAsDataURL(e.target.files[0]);
+});
+
+// ===== Save Profile =====
+function saveProfile(){
+  userData.name = document.getElementById('fullName').value || 'Guest';
+  userData.age = Number(document.getElementById('age').value) || 0;
+  userData.phone = document.getElementById('phone').value || '';
+  userData.bank = Number(document.getElementById('bank').value) || 0;
+  userData.cash = Number(document.getElementById('cash').value) || 0;
+  userData.savings = Number(document.getElementById('savings').value) || 0;
+  userData.balance = userData.bank + userData.cash + userData.savings;
+
+  users[currentUser].profile = userData;
+  users[currentUser].profileBuilt = true;
+  localStorage.setItem('users', JSON.stringify(users));
+  
+  alert("Profile saved successfully!");
+  window.location.href = "www.html"; // Redirect to main dashboard
+}
+</script>
+
+</body>
+</html>

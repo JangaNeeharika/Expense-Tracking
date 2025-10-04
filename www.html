@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Expense Tracker</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap');
+tr.income { color: green; background: #e6ffed; }
+tr.expense { color: red; background: #ffe6e6; }
+
+*{margin:0;padding:0;box-sizing:border-box;}
+body{
+  font-family:'Poppins',sans-serif;
+  background:linear-gradient(135deg,#e0dacbff,#c5abb6ff);
+  min-height:100vh;
+}
+
+/* ===== Header ===== */
+.header{
+  height:60px; background:#994363; color:#fff;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:0 20px; font-size:20px; font-weight:600;
+  position:fixed; top:0; left:0; right:0; z-index:100;
+  box-shadow:0 4px 10px rgba(0,0,0,0.2);
+}
+.header img{ width:40px; height:40px; border-radius:50%; border:2px solid #7d5a50; object-fit:cover; }
+.header span{margin-left:10px;}
+
+/* ===== Sidebar ===== */
+.sidebar{
+  width:240px; background:#493030; color:#fff;
+  padding:80px 20px 20px 20px; display:flex; flex-direction:column;
+  position:fixed; top:0; bottom:0; left:0; box-shadow:4px 0 10px rgba(0,0,0,0.1);
+}
+.sidebar h2{text-align:center;margin-bottom:30px;}
+.nav a{
+  display:block; padding:12px; margin:6px 0;
+  text-decoration:none; color:#fff; border-radius:8px;
+  cursor:pointer; transition:0.3s;
+}
+.nav a:hover, .nav a.active{ background:#7d5a50; }
+
+/* ===== Main ===== */
+.main{margin-left:260px; padding:80px 20px 20px 20px;}
+
+/* ===== Glass Card ===== */
+.glass{background:rgba(255,255,255,0.5);backdrop-filter:blur(12px);border-radius:20px;padding:25px;margin-bottom:30px;}
+
+/* ===== Forms ===== */
+.form-group{margin-bottom:15px;}
+.form-group label{display:block;font-weight:600;margin-bottom:5px;}
+.form-group input, .form-group select{width:100%;padding:10px;border-radius:10px;border:none;outline:none;background:rgba(255,255,255,0.8);}
+
+/* ===== Stats Card ===== */
+.stats{display:flex;flex-wrap:wrap;gap:20px;margin-bottom:20px;}
+.stat-card{flex:1 1 22%;background:rgba(255,255,255,0.6);backdrop-filter:blur(8px);padding:20px;border-radius:16px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,0.3);}
+.stat-card:hover{transform:scale(1.05);}
+.stat-icon{font-size:28px;margin-bottom:10px;}
+
+/* ===== Transactions Table ===== */
+#transactionsTable{width:100%;border-collapse:collapse;margin-top:10px;}
+#transactionsTable th, #transactionsTable td{padding:10px;text-align:center;border-bottom:1px solid rgba(0,0,0,0.2);}
+#transactionsTable th{background:#994363;color:#fff;border-radius:8px;}
+.delete-btn{padding:5px 10px;background:red;color:#fff;border:none;border-radius:5px;cursor:pointer;}
+.delete-btn:hover{background:#b30000;}
+
+/* ===== Buttons ===== */
+.save-btn{margin-top:20px;padding:14px;border:none;border-radius:25px;font-size:16px;font-weight:600;background:#31725dff;color:#fff;cursor:pointer;transition:0.3s;}
+.save-btn:hover{background:#00cc7d;}
+
+/* ===== Responsive ===== */
+@media(max-width:600px){.main{margin-left:0;}.sidebar{width:100%;height:auto;position:relative;}}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div>📊 Expense Tracker Portal</div>
+  <div><img id="headerPhoto" src="https://via.placeholder.com/40" alt="User"><span id="headerName">Guest</span></div>
+</div>
+
+<!-- Sidebar -->
+<div class="sidebar">
+  <h2>Menu</h2>
+  <div class="nav">
+    <a href="#" data-page="dashboard" class="active">Dashboard</a>
+    
+    <a href="#" data-page="addExpense">Add Expense / Income</a>
+    <a href="#" data-page="transactions">Transactions</a>
+    <a href="#" data-page="report">Report</a>
+    <a href="#" data-page="analysis">Analysis</a>
+    <a href="#" data-page="settings">settings</a>
+  </div>
+</div>
+
+<!-- Main -->
+<div class="main" id="mainContent"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+// ===== User Data =====
+let users = JSON.parse(localStorage.getItem('users')||'{}');
+let currentUser = localStorage.getItem('currentUser');
+if(!currentUser){ alert("No user logged in!"); window.location.href="login.html"; }
+if(!users[currentUser]){ users[currentUser]={profileBuilt:false,profile:{}}; }
+
+let userData = users[currentUser].profile;
+userData.name=userData.name||"Guest";
+userData.age=userData.age||0;
+userData.phone=userData.phone||"";
+userData.bank=Number(userData.bank)||0;
+userData.cash=Number(userData.cash)||0;
+userData.savings=Number(userData.savings)||0;
+userData.balance=Number(userData.balance)||0;
+userData.photo=userData.photo||"https://via.placeholder.com/120";
+let transactions = JSON.parse(localStorage.getItem('transactions_'+currentUser)||'[]');
+
+// ===== Sidebar Navigation =====
+const links=document.querySelectorAll('.nav a');
+links.forEach(link=>link.addEventListener('click',e=>{
+  e.preventDefault();
+  links.forEach(l=>l.classList.remove('active'));
+  link.classList.add('active');
+  renderPage(link.dataset.page);
+}));
+
+// ===== Render Pages =====
+function renderPage(page){
+  const main= document.getElementById('mainContent');
+  switch(page){
+    case 'dashboard':
+  // Calculate category totals
+  const categoryTotals = {};
+  const categoryIncomeTotals = {};
+  const categoryIcons = {
+    Food: '🍔', Job: '💼', Transport: '🚌', Health: '💊', Shopping: '🛍️',
+    Bills: '💡', Entertainment: '🎬', Education: '📚', Travel: '✈️',
+    Gifts: '🎁', Rent: '🏠', Investments: '📈', Others: '🔖'
+  };
+
+  transactions.forEach(tx => {
+    if(tx.type === 'Expense'){
+      categoryTotals[tx.category] = (categoryTotals[tx.category] || 0) + tx.amount;
+    } else {
+      categoryIncomeTotals[tx.category] = (categoryIncomeTotals[tx.category] || 0) + tx.amount;
+    }
+  });
+
+  updateDashboardValues();
+  main.innerHTML=`
+    <div class="glass">
+      <h1>Welcome, ${userData.name} 💸</h1>
+      <div class="stats">
+        <div class="stat-card"><div class="stat-icon">💰</div><h3>Total Balance</h3><p>$${userData.balance}</p></div>
+        <div class="stat-card"><div class="stat-icon">🏦</div><h3>Bank</h3><p>$${userData.bank}</p></div>
+        <div class="stat-card"><div class="stat-icon">💵</div><h3>Cash</h3><p>$${userData.cash}</p></div>
+        <div class="stat-card"><div class="stat-icon">💰</div><h3>Savings</h3><p>$${userData.savings}</p></div>
+      </div>
+
+      <h2 style="margin-top:30px;">Category Summary</h2>
+      <div class="stats">
+        ${Object.keys({...categoryTotals,...categoryIncomeTotals}).map(cat=>`
+          <div class="stat-card">
+            <div class="stat-icon">${categoryIcons[cat]||'📄'}</div>
+            <h3>${cat}</h3>
+            <p>Spent: $${categoryTotals[cat]||0}</p>
+            <p>Income: $${categoryIncomeTotals[cat]||0}</p>
+          </div>
+        `).join('')}
+      </div>
+    </div>`;
+  break;
+
+case 'settings':
+  mainContent.innerHTML=`
+  <div class="container">
+    <h1 style="text-align:center; margin-bottom:30px;">⚙️ Settings</h1>
+    <div class="glass" style="padding:30px; display:flex; flex-direction:column; align-items:center; gap:20px;">
+      <button class="save-btn" style="width:200px;" id="editProfileBtn">✏️ Edit Profile</button>
+      <button class="save-btn" style="width:200px; background:#e74c3c;" id="logoutBtn">🚪 Logout</button>
+    </div>
+    <div id="profileContainer" style="margin-top:30px;"></div>
+  </div>`;
+
+  document.getElementById('editProfileBtn').addEventListener('click',()=>{
+    const container=document.getElementById('profileContainer');
+    container.innerHTML=`
+    <div class="glass" style="padding:30px; display:flex; flex-wrap:wrap; gap:40px; justify-content:center;">
+      
+      <!-- Profile Image -->
+      <div style="flex:1; min-width:220px; text-align:center;">
+        <img id="profilePhoto" src="${userData.photo}" alt="User" style="width:150px;height:150px;border-radius:50%;border:3px solid #7d5a50;object-fit:cover;margin-bottom:15px;">
+        <input type="file" id="profileImage" style="display:none;">
+        <label for="profileImage" style="cursor:pointer;padding:10px 15px;background:#994363;color:#fff;border-radius:8px;display:inline-block;">Change Photo</label>
+      </div>
+      
+      <!-- Profile Info & Stats -->
+      <div style="flex:2; min-width:300px;">
+        <div class="form-group">
+          <label>Name</label>
+          <input type="text" id="fullName" value="${userData.name}">
+        </div>
+        <div class="form-group">
+          <label>Age</label>
+          <input type="number" id="age" value="${userData.age}">
+        </div>
+        <div class="form-group">
+          <label>Phone</label>
+          <input type="text" id="phone" value="${userData.phone}">
+        </div>
+
+        <div class="stats" style="margin-top:20px; gap:15px;">
+          <div class="stat-card">
+            <div class="stat-icon">🏦</div>
+            <h3>Bank</h3>
+            <p>$<span id="bankVal">${userData.bank}</span></p>
+            <input type="number" id="bank" value="${userData.bank}">
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">💵</div>
+            <h3>Cash</h3>
+            <p>$<span id="cashVal">${userData.cash}</span></p>
+            <input type="number" id="cash" value="${userData.cash}">
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">💰</div>
+            <h3>Savings</h3>
+            <p>$<span id="savingsVal">${userData.savings}</span></p>
+            <input type="number" id="savings" value="${userData.savings}">
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">📊</div>
+            <h3>Balance</h3>
+            <p>$${userData.balance}</p>
+          </div>
+        </div>
+
+        <button type="button" class="save-btn" onclick="saveProfile()">💾 Save Details</button>
+      </div>
+    </div>
+    `;
+
+    // Profile Image Upload
+    document.getElementById('profileImage').addEventListener('change', function(e){
+      const reader = new FileReader();
+      reader.onload=function(){
+        document.getElementById('profilePhoto').src=reader.result;
+        document.getElementById('headerPhoto').src=reader.result;
+        userData.photo=reader.result;
+        users[currentUser].profile=userData;
+        localStorage.setItem('users', JSON.stringify(users));
+      };
+      reader.readAsDataURL(e.target.files[0]);
+    });
+  });
+
+  document.getElementById('logoutBtn').addEventListener('click',()=>{
+    if(confirm("Are you sure you want to logout?")){
+      localStorage.removeItem('currentUser');
+      window.location.href="login.html";
+    }
+  });
+break;
+
+
+
+    case 'addExpense':
+  mainContent.innerHTML=`
+  <div class="container">
+    <h1>Add Expense / Income</h1>
+    <div class="glass" style="padding:30px;">
+      <form id="expenseForm">
+        <div class="form-group">
+          <label>Amount 💵</label>
+          <input type="number" id="amount" placeholder="Enter Amount" required>
+        </div>
+        <div class="form-group">
+          <label>Type 🧾</label>
+          <select id="type" required>
+            <option value="">Select Type</option>
+            <option value="Expense">Expense</option>
+            <option value="Income">Income</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Account 🏦</label>
+          <select id="account" required>
+            <option value="">Select Account</option>
+            <option value="Bank">Bank</option>
+            <option value="Cash">Cash</option>
+            <option value="Savings">Savings</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Date 📅</label>
+          <input type="date" id="date" required>
+        </div>
+        <div class="form-group">
+          <label>Description 📝</label>
+          <input type="text" id="description" placeholder="Optional">
+        </div>
+        <div class="form-group">
+          <label>Category 📂</label>
+          <div class="categories-wrapper" id="categoriesWrapper" style="display:flex;flex-wrap:wrap;gap:10px;">
+            <div class="category" data-cat="Food">🍔<br>Food</div>
+            <div class="category" data-cat="Job">💼<br>Job</div>
+            <div class="category" data-cat="Transport">🚌<br>Transport</div>
+            <div class="category" data-cat="Health">💊<br>Health</div>
+            <div class="category" data-cat="Shopping">🛍️<br>Shopping</div>
+            <div class="category" data-cat="Bills">💡<br>Bills</div>
+            <div class="category" data-cat="Entertainment">🎬<br>Entertainment</div>
+            <div class="category" data-cat="Education">📚<br>Education</div>
+            <div class="category" data-cat="Travel">✈️<br>Travel</div>
+            <div class="category" data-cat="Gifts">🎁<br>Gifts</div>
+            <div class="category" data-cat="Rent">🏠<br>Rent</div>
+            <div class="category" data-cat="Investments">📈<br>Investments</div>
+            <div class="category" data-cat="Others">🔖<br>Others</div>
+          </div>
+        </div>
+        <input type="hidden" id="category">
+        <button type="submit" style="margin-top:20px;padding:10px 15px;border:none;border-radius:8px;background:#7d5a50;color:#fff;cursor:pointer;">Submit</button>
+      </form>
+    </div>
+  </div>`;
+
+  // Category selection
+  document.querySelectorAll('.category').forEach(cat=>{
+    cat.addEventListener('click',()=>{
+      document.getElementById('category').value=cat.dataset.cat;
+      document.querySelectorAll('.category').forEach(c=>c.style.border='none');
+      cat.style.border='2px solid #31725dff';
+      cat.style.borderRadius='8px';
+    });
+  });
+
+  document.getElementById('expenseForm').addEventListener('submit',function(e){
+    e.preventDefault();
+    const amount=parseFloat(document.getElementById('amount').value);
+    const type=document.getElementById('type').value;
+    const account=document.getElementById('account').value;
+    const date=document.getElementById('date').value;
+    const description=document.getElementById('description').value;
+    const category=document.getElementById('category').value || 'Others';
+
+    // Add transaction
+    transactions.push({amount,type,date,description,category,account});
+    localStorage.setItem('transactions_'+currentUser,JSON.stringify(transactions));
+
+    // Update balances automatically
+    if(type==='Income') userData[account.toLowerCase()]+=amount;
+    else userData[account.toLowerCase()]-=amount;
+
+    updateDashboardValues();
+    alert('Transaction added successfully!');
+    renderPage('transactions');
+  });
+  break;
+
+case 'transactions':
+  let totalIncome = 0, totalExpense = 0;
+  transactions.forEach(tx => {
+    if (tx.type === 'Income') totalIncome += tx.amount;
+    else totalExpense += tx.amount;
+  });
+
+  mainContent.innerHTML = `
+    <div class="container">
+      <h1>All Transactions 💸</h1>
+      <table id="transactionsTable">
+        <thead>
+          <tr>
+            <th>Date</th><th>Type</th><th>Account</th>
+            <th>Category</th><th>Amount</th><th>Description</th><th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${transactions.slice().reverse().map((tx,i)=>`
+            <tr class="${tx.type.toLowerCase()}">
+              <td>${tx.date}</td>
+              <td>${tx.type}</td>
+              <td>${tx.account}</td>
+              <td>${tx.category}</td>
+              <td>$${tx.amount}</td>
+              <td>${tx.description || '-'}</td>
+              <td><button class="delete-btn" onclick="deleteTransaction(${transactions.length-1-i})">Delete</button></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+      <div class="summary" style="display:flex;gap:20px;margin-top:20px;">
+        <div class="summary-box" style="flex:1;background:#d4edda;padding:15px;border-radius:10px;">
+          <h4>Total Income</h4>
+          <p>$${totalIncome}</p>
+        </div>
+        <div class="summary-box" style="flex:1;background:#f8d7da;padding:15px;border-radius:10px;">
+          <h4>Total Expense</h4>
+          <p>$${totalExpense}</p>
+        </div>
+      </div>
+    </div>
+  `;
+  break;
+
+
+    case 'analysis':
+  // Prepare category totals
+  const expenseByCategory={};
+  const incomeByCategory={};
+  transactions.forEach(t=>{
+    if(t.type==='Expense'){
+      if(!expenseByCategory[t.category]) expenseByCategory[t.category]=0;
+      expenseByCategory[t.category]+=t.amount;
+    } else {
+      if(!incomeByCategory[t.category]) incomeByCategory[t.category]=0;
+      incomeByCategory[t.category]+=t.amount;
+    }
+  });
+
+  const expCats=Object.keys(expenseByCategory);
+  const expValues=Object.values(expenseByCategory);
+  const incCats=Object.keys(incomeByCategory);
+  const incValues=Object.values(incomeByCategory);
+
+  mainContent.innerHTML=`
+  <div class="container">
+    <h2>📊 Analysis</h2>
+    <div class="glass">
+      <h3>Expense Distribution by Category 🛒</h3>
+      <canvas id="pieChart" style="max-height:350px;"></canvas>
+    </div>
+
+    <div class="glass" style="margin-top:20px;">
+      <h3>Income Distribution by Category 💰</h3>
+      <canvas id="pieChartIncome" style="max-height:350px;"></canvas>
+    </div>
+
+    <div class="glass" style="margin-top:20px;">
+      <h3>Expenses vs Income (Bar Chart)</h3>
+      <canvas id="barChart" style="max-height:350px;"></canvas>
+    </div>
+  </div>`;
+
+  // Load chart.js dynamically
+  const script=document.createElement('script');
+  script.src="https://cdn.jsdelivr.net/npm/chart.js";
+  script.onload=function(){
+    // Expense Pie Chart
+    new Chart(document.getElementById('pieChart'),{
+      type:'pie',
+      data:{
+        labels:expCats,
+        datasets:[{ data:expValues, backgroundColor:['#e74c3c','#3498db','#f1c40f','#2ecc71','#9b59b6','#1abc9c','#e67e22','#34495e'] }]
+      }
+    });
+
+    // Income Pie Chart
+    new Chart(document.getElementById('pieChartIncome'),{
+      type:'pie',
+      data:{
+        labels:incCats,
+        datasets:[{ data:incValues, backgroundColor:['#27ae60','#2980b9','#f39c12','#8e44ad','#16a085','#d35400','#7f8c8d','#2c3e50'] }]
+      }
+    });
+
+    // Expenses vs Income Bar Chart
+    new Chart(document.getElementById('barChart'),{
+      type:'bar',
+      data:{
+        labels:[...new Set([...expCats,...incCats])],
+        datasets:[
+          { label:'Expenses ($)', data: [...new Set([...expCats,...incCats])].map(c=>expenseByCategory[c]||0), backgroundColor:'#c0392b' },
+          { label:'Income ($)', data: [...new Set([...expCats,...incCats])].map(c=>incomeByCategory[c]||0), backgroundColor:'#27ae60' }
+        ]
+      },
+      options:{scales:{y:{beginAtZero:true}}}
+    });
+  };
+  document.body.appendChild(script);
+  break;
+
+  case 'report':
+  let totalIncomeR=0,totalExpenseR=0;
+  let incomeTx=[], expenseTx=[];
+  transactions.forEach(tx=>{
+    if(tx.type==='Income') {
+      totalIncomeR+=tx.amount;
+      incomeTx.push(tx);
+    } else {
+      totalExpenseR+=tx.amount;
+      expenseTx.push(tx);
+    }
+  });
+
+  mainContent.innerHTML=`
+  <div class="container">
+    <h2>📑 Detailed Report</h2>
+    <div class="glass" style="display:flex;flex-wrap:wrap;gap:20px;margin-bottom:30px;">
+      <div style="flex:1;min-width:150px;text-align:center;background:#27ae60;color:#fff;padding:20px;border-radius:15px;box-shadow:0 5px 15px rgba(0,0,0,0.1);">
+        <h3>Total Income</h3>
+        <p style="font-size:24px;font-weight:700;">$${totalIncomeR}</p>
+        <p style="font-size:12px;">Income Transactions: ${incomeTx.length}</p>
+      </div>
+      <div style="flex:1;min-width:150px;text-align:center;background:#c0392b;color:#fff;padding:20px;border-radius:15px;box-shadow:0 5px 15px rgba(0,0,0,0.1);">
+        <h3>Total Expense</h3>
+        <p style="font-size:24px;font-weight:700;">$${totalExpenseR}</p>
+        <p style="font-size:12px;">Expense Transactions: ${expenseTx.length}</p>
+      </div>
+      <div style="flex:1;min-width:150px;text-align:center;background:#2980b9;color:#fff;padding:20px;border-radius:15px;box-shadow:0 5px 15px rgba(0,0,0,0.1);">
+        <h3>Balance</h3>
+        <p style="font-size:24px;font-weight:700;">$${(totalIncomeR-totalExpenseR)}</p>
+        <p style="font-size:12px;">Total Transactions: ${transactions.length}</p>
+      </div>
+    </div>
+
+    <div class="glass">
+      <h3 style="margin-bottom:15px;">Income Details 💰</h3>
+      <table id="transactionsTable">
+        <thead>
+          <tr style="background:#27ae60;color:#fff;">
+            <th>Date</th><th>Account</th><th>Category</th><th>Amount</th><th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${incomeTx.slice().reverse().map(tx=>`
+            <tr>
+              <td>${tx.date}</td>
+              <td>${tx.account}</td>
+              <td>${tx.category}</td>
+              <td>$${tx.amount}</td>
+              <td>${tx.description||'-'}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="glass" style="margin-top:20px;">
+      <h3 style="margin-bottom:15px;">Expense Details 🛒</h3>
+      <table id="transactionsTable">
+        <thead>
+          <tr style="background:#c0392b;color:#fff;">
+            <th>Date</th><th>Account</th><th>Category</th><th>Amount</th><th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${expenseTx.slice().reverse().map(tx=>`
+            <tr>
+              <td>${tx.date}</td>
+              <td>${tx.account}</td>
+              <td>${tx.category}</td>
+              <td>$${tx.amount}</td>
+              <td>${tx.description||'-'}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+  break;
+  }
+
+  updateHeader();
+}
+
+// ===== Update Header =====
+function updateHeader(){
+  document.getElementById('headerPhoto').src=userData.photo;
+  document.getElementById('headerName').innerText=userData.name;
+}
+
+// ===== Update Dashboard Values =====
+function updateDashboardValues(){
+  userData.balance=userData.bank+userData.cash+userData.savings+transactions.filter(t=>t.type==='Income').reduce((a,b)=>a+b.amount,0)-transactions.filter(t=>t.type==='Expense').reduce((a,b)=>a+b.amount,0);
+  users[currentUser].profile=userData;
+  localStorage.setItem('users',JSON.stringify(users));
+}
+
+// ===== Delete Transaction =====
+function deleteTransaction(i){
+  if(confirm("Delete this transaction?")){
+    const t=transactions[i];
+    if(t.type==='Expense') userData.balance+=t.amount; else userData.balance-=t.amount;
+    transactions.splice(i,1);
+    localStorage.setItem('transactions_'+currentUser, JSON.stringify(transactions));
+    users[currentUser].profile=userData;
+    localStorage.setItem('users', JSON.stringify(users));
+    renderPage('transactions');
+  }
+}
+
+// ===== Chart.js =====
+function loadChart(){
+  const ctx=document.getElementById('chart').getContext('2d');
+  const labels=transactions.map(t=>t.date);
+  const data=transactions.map(t=>t.amount);
+  if(window.myChart) window.myChart.destroy();
+  window.myChart=new Chart(ctx,{type:'bar',data:{labels,datasets:[{label:'Transactions',data,backgroundColor:'rgba(99, 132, 255, 0.7)'}]}, options:{responsive:true}});
+}
+
+// ===== Initialize =====
+renderPage('dashboard');
+
+</script>
+</body>
+</html> 
